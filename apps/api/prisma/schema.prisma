@@ -1,0 +1,753 @@
+// Steady Database Schema
+// Trust-first fitness app with versioned plans
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ============================================
+// USER
+// ============================================
+
+model User {
+  id     String  @id @default(cuid())
+  authId String  @unique // Supabase auth user id (auth.users.id)
+  email  String  @unique
+  name   String?
+
+  // Onboarding data
+  experienceLevel  ExperienceLevel  @default(NEVER)
+  trainingLocation TrainingLocation @default(GYM)
+  preferredDays    Int              @default(3) // 2, 3, or 4
+  equipment        Json? // Available equipment list
+
+  // User preferences
+  displayWeightUnit DisplayWeightUnit @default(LBS)
+  // Lifts the person asked Steady to watch (exercise ids, at most three, in the order added).
+  // The Today line leads with them and the weekly letter follows each one week over week.
+  watchedLifts      String[]          @default([])
+
+  // Health context (optional, user-controlled)
+  healthContext Json? // { diabetes: bool, chronicCondition: bool, etc. }
+
+  // Steady Pro. RevenueCat is the source of truth for purchases; this is the server's copy,
+  // refreshed from RevenueCat's API on its webhook and when the app asks after a purchase.
+  // proSource "comp" is a free grant (no expiry) and is never touched by a refresh.
+  proSource    String? // "revenuecat" | "comp"
+  proExpiresAt DateTime?
+  proProductId String?
+  proInTrial   Boolean   @default(false)
+  proWillRenew Boolean   @default(false)
+  proCheckedAt DateTime?
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  plans                Plan[]
+  workoutLogs          WorkoutLog[]
+  planChangeProposals  PlanChangeProposal[]
+  importJobs           ImportJob[]
+  customExercises      Exercise[]            @relation("CustomExercises")
+  idempotencyRecords   IdempotencyRecord[]
+  mutationLedgerEvents MutationLedgerEvent[]
+  planShares           PlanShare[]
+  checkIns             CheckIn[]
+  pushDevices          PushDevice[]
+  connectorLinks       ConnectorLink[]
+  calendarConnections  CalendarConnection[]
+  connectorActivity    ConnectorActivity[]
+
+  @@index([authId])
+}
+
+enum ExperienceLevel {
+  NEVER // "Never"
+  A_LITTLE // "A little"
+  REGULARLY // "Regularly"
+}
+
+enum TrainingLocation {
+  GYM
+  HOME_EQUIPMENT
+  HOME_NOTHING
+}
+
+// ============================================
+// USER PREFERENCES
+// ============================================
+
+// Display preference only — all weights stored internally as KG
+enum DisplayWeightUnit {
+  LBS
+  KG
+}
+
+// ============================================
+// PLAN (Versioned)
+// ============================================
+
+model Plan {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name        String // e.g., "Full Body Beginner"
+  description String?
+  weeksTotal  Int // Total program length
+  daysPerWeek Int // 2, 3, or 4
+
+  // Where the plan came from
+  source   PlanSource @default(TEMPLATE)
+  goal     String? // e.g. "Recomposition: fat loss + muscle gain"
+  startsOn DateTime? // Week 1, day 1 (used for milestone weeks)
+  // When this plan became the active one. Days before it are never missed (started mid-week).
+  activatedAt DateTime? @default(now())
+
+  // How the week runs. FIXED: sessions sit on weekdays. ROTATION: sessions run in
+  // dayIndex order whenever the user trains, so a missed day never breaks the plan.
+  scheduleMode ScheduleMode @default(FIXED)
+  weekStartsOn Int          @default(0) // 0 = Monday ... 6 = Sunday
+  // One-week moves: [{ weekOf: 'YYYY-MM-DD' (that week's first day), sessionId, weekday }].
+  // A session moved "just this week" sits on that weekday only in that week.
+  weekMoves    Json?
+  // Left by the last change of week start: { carried, from } (see WeekAnchor in schedule.ts),
+  // so changing the start never sets the program week back or reopens a session already done.
+  weekAnchor   Json?
+
+  // Plan-level guidance carried over from the source document.
+  // { warmup: [{ text, durationSec? }], dailyTargets: [{ label, value }],
+  //   supplements: [{ name, dose, timing?, note? }], notes: string[],
+  //   checkIn: { everyWeeks, metrics: string[], rules: string[] } }
+  guidance         Json?
+  // Machine-runnable progression rules. See services/progression.ts.
+  progressionRules Json?
+  // Week-ranged milestones, e.g. back-extension load by week.
+  milestones       Json?
+
+  // Current state
+  currentWeek    Int     @default(1)
+  currentVersion Int     @default(1)
+  isActive       Boolean @default(true)
+
+  // What Claude may do with this plan: null follows the connection's level; "read",
+  // "suggest" or "edit" overrides it for this plan only.
+  claudeAccess String?
+  // Deleted from Claude: hidden everywhere, restorable for 30 days. Its workout history
+  // always stays; a deleted plan with no workouts is removed for good after 30 days.
+  deletedAt DateTime?
+  deletedBy String?
+
+  // Timestamps
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  versions        PlanVersion[]
+  shares          PlanShare[]
+  sessions        Session[]
+  workoutLogs     WorkoutLog[]
+  changeProposals PlanChangeProposal[]
+  importJob       ImportJob?
+
+  @@index([userId])
+}
+
+enum ScheduleMode {
+  FIXED
+  ROTATION
+}
+
+enum PlanSource {
+  TEMPLATE
+  IMPORT
+  MANUAL
+}
+
+// A weekly check-in: body weight, an optional note and up to three private progress photos.
+// Photos live in Supabase Storage (bucket "checkins", folder = the person's auth id); this row
+// keeps their paths.
+model CheckIn {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  date         DateTime // The day it covers (local midnight, stored as UTC)
+  bodyWeightKg Float?
+  note         String?
+  photoPaths   String[] @default([])
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, date])
+}
+
+// A phone that can receive push notifications (Expo push token). Pushes carry no training data.
+model PushDevice {
+  id       String @id @default(cuid())
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token    String @unique
+  timeZone String // IANA zone, so pushes arrive at local times
+  platform String @default("ios")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// A read-only link to one version of a plan. Anyone with the token can view it; a signed-in
+// person can copy it into their own plans. Revoking stops the link; copies already made stay.
+model PlanShare {
+  id     String @id @default(cuid())
+  token  String @unique
+  planId String
+  plan   Plan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  versionNumber Int
+
+  createdAt DateTime  @default(now())
+  revokedAt DateTime?
+
+  @@index([planId])
+}
+
+// Plan snapshots for rollback
+model PlanVersion {
+  id     String @id @default(cuid())
+  planId String
+  plan   Plan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  versionNumber Int
+  snapshot      Json // Full plan state at this version
+  changeReason  String? // Plain English: "Moved Wednesday to Thursday"
+  changedBy     String // "user" or "system_suggestion"
+
+  createdAt DateTime @default(now())
+
+  @@unique([planId, versionNumber])
+  @@index([planId])
+}
+
+// ============================================
+// PLAN CHANGE PROPOSALS
+// ============================================
+
+enum ProposalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+model PlanChangeProposal {
+  id     String @id @default(cuid())
+  planId String
+  plan   Plan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  status ProposalStatus @default(PENDING)
+
+  reason  String
+  summary String
+  diff    Json
+
+  // Version guardrail: approval is only valid while plan.currentVersion matches this value.
+  fromVersion Int
+
+  createdBy        String
+  createdByChannel String?
+
+  approvedBy     String?
+  approvalSource String?
+  approvedAt     DateTime?
+
+  rejectedBy      String?
+  rejectionSource String?
+  rejectedAt      DateTime?
+
+  expiresAt DateTime
+  expiredAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([planId, status])
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ============================================
+// MUTATION LEDGER AND IDEMPOTENCY
+// ============================================
+
+model IdempotencyRecord {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  key         String
+  operation   String
+  requestHash String
+  request     Json
+  result      Json?
+
+  ledgerEventId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, key])
+  @@index([userId, operation])
+}
+
+model MutationLedgerEvent {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  operation      String
+  actor          String
+  channel        String?
+  toolName       String
+  capability     String
+  idempotencyKey String?
+
+  requestSummary Json
+  resultSummary  Json
+  beforeRef      Json?
+  afterRef       Json?
+
+  // Used by correction flows to point back to the originally logged item.
+  correctionOf Json?
+
+  userVisibleExplanation String
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([userId, operation])
+  @@index([idempotencyKey])
+  @@index([createdAt])
+}
+
+// ============================================
+// SESSION (Workout Template)
+// ============================================
+
+model Session {
+  id     String @id @default(cuid())
+  planId String
+  plan   Plan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  name     String // e.g., "Upper Body A"
+  dayIndex Int // Order within the week: 0 = first session, 1 = second, etc.
+  weekday  Int? // Fixed weekday when the plan has one: 0 = Monday ... 6 = Sunday
+  kind     SessionKind @default(TRAINING)
+  subtitle String? // e.g. "Chest, Shoulders, Triceps"
+  note     String? // Author's session note
+  // Optional author suggestions that don't change the default session:
+  // { supersets: string[][] (exercise names), swaps: [{ from, to, when }] }
+  options  Json?
+
+  // Session metadata
+  estimatedMinutes Int      @default(45)
+  focusAreas       String[] // ["chest", "back", "shoulders"]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  exercises   SessionExercise[]
+  workoutLogs WorkoutLog[]
+
+  @@index([planId])
+}
+
+enum SessionKind {
+  TRAINING
+  REST
+}
+
+// Exercises within a session (ordered)
+model SessionExercise {
+  id        String  @id @default(cuid())
+  sessionId String
+  session   Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  exerciseId String
+  exercise   Exercise @relation("PrimaryExercise", fields: [exerciseId], references: [id])
+
+  order       Int // Display order
+  customName  String? // The user's own name for this exercise in this plan
+  sets        Int // Target sets
+  repsMin     Int // Rep range minimum
+  repsMax     Int // Rep range maximum (0 with amrap = "max reps")
+  restSeconds Int @default(90)
+  warmupSets  Int @default(0) // Planned warm-up sets before the first working set
+
+  // Prescription details
+  perSide       Boolean @default(false) // "8–10 / side"
+  amrap         Boolean @default(false) // "max reps"
+  section       String? // Block label inside the session, e.g. "Chest"
+  supersetGroup String? // Exercises sharing a value are performed back to back
+
+  // "Pull-Ups or Lat Pulldown": primary is exerciseId, this is the alternative
+  alternativeExerciseId String?
+  alternativeExercise   Exercise? @relation("AlternativeExercise", fields: [alternativeExerciseId], references: [id])
+
+  // Import provenance
+  sourceText      String? // The original row text
+  matchConfidence Float? // 0..1 confidence of the library match
+
+  // Progression — weight stored in KG, convert to user's displayWeightUnit for UI
+  suggestedWeightKg Float?
+
+  // Optional notes for this specific instance
+  notes String?
+
+  @@index([sessionId])
+}
+
+// ============================================
+// EXERCISE (Library)
+// ============================================
+
+model Exercise {
+  id              String   @id @default(cuid())
+  name            String   @unique
+  slug            String   @unique
+  aliases         String[] @default([]) // Other names people write, for import matching
+  movementPattern String? // squat | hinge | lunge | push_h | push_v | pull_h | pull_v | core | arms | calves | carry
+
+  // Categorization
+  muscleGroups String[] // ["hamstrings", "glutes", "lower_back"]
+  equipment    String[] // ["barbell", "dumbbells"]
+  difficulty   Difficulty @default(BEGINNER)
+
+  // Educational content
+  rationale String // "Why this exercise" - plain English
+  focusCues String[] // ["Keep bar close to legs", "Don't round back"]
+  demoUrl   String? // Video/GIF URL
+
+  // Alternatives for swapping
+  alternativeIds String[] // IDs of similar exercises
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Custom exercises created during import belong to one user
+  createdByUserId String?
+  createdByUser   User?   @relation("CustomExercises", fields: [createdByUserId], references: [id], onDelete: Cascade)
+  // Where a custom exercise came from: null for import, "claude" for one Claude proposed
+  origin          String?
+
+  // Relations
+  sessionExercises     SessionExercise[] @relation("PrimaryExercise")
+  alternativeInSession SessionExercise[] @relation("AlternativeExercise")
+}
+
+enum Difficulty {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+// ============================================
+// WORKOUT LOG (Actual Performance)
+// ============================================
+
+model WorkoutLog {
+  id        String  @id @default(cuid())
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId    String
+  plan      Plan    @relation(fields: [planId], references: [id])
+  sessionId String
+  session   Session @relation(fields: [sessionId], references: [id])
+
+  // When
+  startedAt   DateTime
+  completedAt DateTime?
+  // The phone's IANA zone when it began. The workout counts on the day the clock showed there.
+  timeZone    String?
+
+  // Context
+  energyLevel   EnergyLevel?
+  timeAvailable Int? // Minutes they said they had
+
+  // Snapshot of user's display preference at workout start (immutable after creation)
+  displayWeightUnitAtStart DisplayWeightUnit @default(LBS)
+
+  // Actual performance (denormalized for query speed)
+  // Weights stored in KG — conversion to display unit uses displayWeightUnitAtStart
+  exerciseLogs Json // Array of { exerciseId, sets: [{ reps, weightKg, status }] }
+
+  // Post-workout
+  feeling Feeling? // Easy / Right / Hard
+  notes   String?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([planId])
+  @@index([sessionId])
+  @@index([startedAt])
+}
+
+enum EnergyLevel {
+  LOW
+  NORMAL
+  HIGH
+}
+
+enum Feeling {
+  EASY
+  RIGHT
+  HARD
+}
+
+// ============================================
+// PLAN IMPORT
+// ============================================
+
+enum ImportStatus {
+  PARSING
+  NEEDS_REVIEW
+  APPROVED
+  FAILED
+}
+
+model ImportJob {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  status   ImportStatus @default(PARSING)
+  fileName String?
+  mimeType String?
+
+  sourceText String  @db.Text // Extracted text the parser saw
+  parsed     Json? // ParsedProgram (see services/import/schema.ts)
+  warnings   Json? // [{ path, message }]
+  error      String?
+  parser     String? // e.g. "claude:<model>" or "rules:v1"
+
+  /// AI reads claimed by the parse-plan Edge Function (claim_import_parse), and when the last one started.
+  parseAttempts  Int       @default(0)
+  parseClaimedAt DateTime?
+
+  planId String? @unique
+  plan   Plan?   @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  /// Photos of the plan, kept only until they are read.
+  photos ImportPhoto[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, status])
+}
+
+/// One page of a plan imported from photos: resized, re-encoded as JPEG and stripped of
+/// metadata (location included) on arrival, and deleted once the import has been read.
+model ImportPhoto {
+  id       String    @id @default(cuid())
+  importId String
+  import   ImportJob @relation(fields: [importId], references: [id], onDelete: Cascade)
+  position Int
+  mimeType String
+  data     Bytes
+
+  createdAt DateTime @default(now())
+
+  @@unique([importId, position])
+}
+
+/// One parse-plan Edge Function call, for its daily quota. Written only by the
+/// claim_parse_slot / release_parse_slot SQL functions (see the parse_quota migration).
+model ParseUsage {
+  id        BigInt   @id @default(autoincrement())
+  authId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  @@index([authId, createdAt])
+  @@index([createdAt])
+}
+
+/// One coach Edge Function call, for its daily quota. Written only by the
+/// claim_coach_slot / release_coach_slot SQL functions (see the coach_quota migration).
+model CoachUsage {
+  id        BigInt   @id @default(autoincrement())
+  authId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  @@index([authId, createdAt])
+  @@index([createdAt])
+}
+
+/// One line "Steady reads your week" showed on Today: phrased once per signal per day, remembered
+/// for the next line and the weekly letter, and counted for the read-week Edge Function's quota.
+/// Written only by the claim/fill/release/mark_coach_line SQL functions (coach_lines migration).
+model CoachLine {
+  id        BigInt   @id @default(autoincrement())
+  authId    String   @db.Uuid
+  day       DateTime @db.Date
+  moment    String
+  kind      String
+  factsKey  String
+  facts     Json
+  text      String?
+  source    String?
+  feedback  String?
+  createdAt DateTime @default(now())
+
+  @@unique([authId, day, moment, kind, factsKey])
+  @@index([authId, createdAt])
+  @@index([createdAt])
+}
+
+// ============================================
+// CONNECTED APPS (Claude connector)
+// ============================================
+
+/// One outside app (today only "claude") a person has connected through Steady's OAuth
+/// sign-in. disconnectedAt set means every request from that app is refused until the
+/// person signs in to it again.
+model ConnectorLink {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  client         String // "claude"
+  oauthClientId  String? // Supabase OAuth client id seen on the last request
+  connectedAt    DateTime  @default(now())
+  lastUsedAt     DateTime?
+  disconnectedAt DateTime?
+  // "read": sees plans and history. "suggest": sends changes the person approves.
+  // "edit": saves changes directly, deletes after a confirm step, and every change is undoable.
+  access         String    @default("suggest")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, client])
+}
+
+/// What a connected app changed directly (with Can edit), so the person can see and undo it.
+/// PENDING rows are deletes waiting for the person to confirm in the chat.
+model ConnectorActivity {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  client      String // "claude"
+  kind        String // "plan.edit" | "exercise.remove" | "plan.delete"
+  status      String @default("DONE") // PENDING | DONE | UNDONE | EXPIRED
+  planId      String // no relation: the row outlives a purged plan
+  planName    String
+  summary     String
+  lines       Json? // string[]: one plain line per change
+  edits       Json? // the edits waiting for a confirm (exercise.remove)
+  fromVersion Int?
+  toVersion   Int?
+
+  createdAt   DateTime  @default(now())
+  expiresAt   DateTime? // PENDING only
+  confirmedAt DateTime?
+  undoneAt    DateTime?
+
+  @@index([userId, createdAt])
+}
+
+/// A reviewed 3D demo for one exercise, keyed by exercise slug. The app draws LIVE ones;
+/// its bundled copies are only an offline fallback.
+model FigureSpec {
+  slug       String   @id
+  spec       Json
+  status     String   @default("LIVE") // LIVE | RETIRED
+  source     String   @default("app") // app (hand-authored) | claude (drafted, then reviewed)
+  reviewedAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+/// An exercise Claude added that the library doesn't have, waiting to join the library.
+/// Created when a person approves a Claude change that uses it; drafted by Claude
+/// (cues + pose spec), collision-checked here, then reviewed by a person.
+model LibraryCandidate {
+  id             String   @id @default(cuid())
+  name           String
+  normalizedName String   @unique
+  /// How many approvals asked for it.
+  requests       Int      @default(1)
+  status         String   @default("WAITING") // WAITING | DRAFTING | DRAFTED | FAILED | APPROVED | REJECTED
+  /// Claude's draft: movementPattern, muscleGroups, equipment, rationale, focusCues, slug, spec.
+  draft          Json?
+  /// Collision-check findings for the draft spec, empty when clean.
+  problems       Json?
+  attempts       Int      @default(0)
+  error          String?
+  exerciseId     String? // the library exercise, once approved
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([status])
+}
+
+/// Daily cap on Claude exercise drafts; written only by claim_draft_slot (see its migration).
+model DraftUsage {
+  id          BigInt   @id @default(autoincrement())
+  candidateId String
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// A Google or Outlook calendar the person connected, so Steady can see when they're busy. Only
+// the refresh token is kept, sealed with CALENDAR_TOKEN_KEY; busy times are never stored.
+model CalendarConnection {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  provider         String // "google" | "microsoft"
+  accountEmail     String?
+  refreshTokenSeal String
+  connectedAt      DateTime  @default(now())
+  lastCheckedAt    DateTime?
+  // Set when the provider refused the token (revoked or expired); the person connects again.
+  needsReconnect   Boolean   @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, provider])
+}
+
+// A lock-screen rest countdown waiting for its 0:00 end push. Kept so a redeploy mid-rest
+// still ends it; the row goes when the push is sent or the rest is skipped.
+model RestActivityEnd {
+  authId    String   @id
+  token     String
+  fireAt    DateTime
+  payload   Json
+  createdAt DateTime @default(now())
+
+  @@index([fireAt])
+}

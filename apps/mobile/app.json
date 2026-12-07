@@ -1,0 +1,111 @@
+{
+  "expo": {
+    "name": "Steady",
+    "slug": "steady",
+    "version": "0.3.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "steady",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0A0A0B"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.example.steady",
+      "infoPlist": {
+        "NSHealthShareUsageDescription": "Steady reads your body weight, sleep, heart rate variability and resting heart rate to show alongside your training and shape the line on Today. These readings stay on your phone.",
+        "NSHealthUpdateUsageDescription": "Steady saves your finished workouts to Apple Health as strength training.",
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSSupportsLiveActivities": true,
+        "NSSupportsLiveActivitiesFrequentUpdates": true,
+        "NSCalendarsUsageDescription": "Steady looks at when your days are booked, on your phone only, to notice when a training day is packed. It never reads event titles or people.",
+        "NSCalendarsFullAccessUsageDescription": "Steady looks at when your days are booked, on your phone only, to notice when a training day is packed. It never reads event titles or people."
+      },
+      "usesAppleSignIn": true,
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.example.steady"
+        ]
+      },
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon-dark.png",
+        "tinted": "./assets/icon-tinted.png"
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-icon-monochrome.png",
+        "backgroundColor": "#0A0A0B"
+      },
+      "package": "com.steady.app"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-apple-authentication",
+      "@bacons/apple-targets",
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "Steady reads your body weight, sleep, heart rate variability and resting heart rate to show alongside your training and shape the line on Today. These readings stay on your phone.",
+          "NSHealthUpdateUsageDescription": "Steady saves your finished workouts to Apple Health as strength training.",
+          "background": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Steady uses the photos you choose for private progress check-ins and to read workout plans you import.",
+          "cameraPermission": "Steady uses the camera for private progress check-in photos and to photograph workout plans you import.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Steady looks at when your days are booked, on your phone only, to notice when a training day is packed. It never reads event titles or people.",
+          "remindersPermission": "Steady never reads or changes your reminders. iOS asks apps that use the calendar to describe reminders too."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#FF5B24"
+        }
+      ],
+      [
+        "@sentry/react-native/expo",
+        {
+          "url": "https://sentry.io/",
+          "organization": "your-sentry-org",
+          "project": "your-sentry-project"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "backgroundColor": "#0A0A0B",
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "router": {
+        "origin": false
+      }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "cli": {
+    "version": ">= 12.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "base": {
+      "node": "26.14.0",
+      "pnpm": "9.0.0",
+      "ios": {
+        "image": "macos-sequoia-15.6-xcode-26.0"
+      }
+    },
+    "development": {
+      "extends": "base",
+      "developmentClient": true,
+      "distribution": "internal"
+    },
+    "preview": {
+      "extends": "base",
+      "distribution": "internal",
+      "channel": "preview",
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "production": {
+      "extends": "base",
+      "channel": "production",
+      "autoIncrement": true
+    },
+    "simulator": {
+      "extends": "preview",
+      "ios": {
+        "simulator": true
+      },
+      "channel": "simulator",
+      "env": {
+        "EXPO_PUBLIC_EMAIL_SIGN_IN": "1",
+        "EXPO_PUBLIC_TEST_TOOLS": "1"
+      }
+    },
+    "simulator-demo": {
+      "extends": "simulator",
+      "channel": "simulator-demo",
+      "env": {
+        "EXPO_PUBLIC_EMAIL_SIGN_IN": "1",
+        "EXPO_PUBLIC_TEST_TOOLS": "1",
+        "EXPO_PUBLIC_DEMO": "1"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

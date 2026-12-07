@@ -1,0 +1,1756 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Steady Agent Tool API",
+    "version": "0.1.0",
+    "description": "Agent-callable REST adapter for Steady's channel-neutral fitness kernel. All private state is derived from bearer auth; clients must not send userId."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Tools",
+      "description": "Capability-scoped agent tools backed by shared Steady core services."
+    }
+  ],
+  "paths": {
+    "/tools/context": {
+      "get": {
+        "tags": [
+          "Tools"
+        ],
+        "operationId": "getToolContext",
+        "summary": "Read canonical fitness context",
+        "description": "Capability: fitness:read_context. Reads the authenticated user's active plan, next session, recent workouts, active workout, constraints, and pending proposal safety state. Mutation behavior: read-only.",
+        "x-steady-capability": "fitness:read_context",
+        "responses": {
+          "200": {
+            "description": "Canonical user fitness context.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolContextResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenCapability"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/tools/recommend-today": {
+      "post": {
+        "tags": [
+          "Tools"
+        ],
+        "operationId": "recommendToday",
+        "summary": "Recommend what to do today",
+        "description": "Capability: fitness:recommend. Returns conservative workout guidance from canonical state. Mutation behavior: read-only; response includes mutatesPlan: false.",
+        "x-steady-capability": "fitness:recommend",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecommendTodayRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recommendation that does not mutate plan state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenCapability"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        }
+      }
+    },
+    "/tools/workouts/start": {
+      "post": {
+        "tags": [
+          "Tools"
+        ],
+        "operationId": "startWorkout",
+        "summary": "Start a workout",
+        "description": "Capability: workout:start. Starts an owned workout from the active plan or an owned session. Mutation behavior: creates a WorkoutLog, IdempotencyRecord, and MutationLedgerEvent.",
+        "x-steady-capability": "workout:start",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartWorkoutRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Workout started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartWorkoutResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenCapability"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/IdempotencyFailure"
+          }
+        }
+      }
+    },
+    "/tools/workouts/{id}/log-set": {
+      "patch": {
+        "tags": [
+          "Tools"
+        ],
+        "operationId": "logWorkoutSet",
+        "summary": "Log a set",
+        "description": "Capability: workout:log. Logs a set on an owned workout, normalizing boundary weight input to canonical kg. Mutation behavior: updates WorkoutLog.exerciseLogs, creates an IdempotencyRecord and MutationLedgerEvent.",
+        "x-steady-capability": "workout:log",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkoutId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogSetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Set logged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetMutationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenCapability"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/IdempotencyFailure"
+          }
+        }
+      }
+    },
+    "/tools/workouts/{id}/correct-set": {
+      "patch": {
+        "tags": [
+          "Tools"
+        ],
+        "operationId": "correctWorkoutSet",
+        "summary": "Correct a logged set",
+        "description": "Capability: workout:correct. Corrects an existing logged set while preserving prior values in correction metadata. Mutation behavior: updates WorkoutLog.exerciseLogs, creates an IdempotencyRecord and correction-aware MutationLedgerEvent.",
+        "x-steady-capability": "workout:correct",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkoutId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectSetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Set corrected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetMutationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenCapability"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/IdempotencyFailure"
+          }
+        }
+      }
+    },
+    "/tools/workouts/{id}/remove-set": {
+      "post": {
+        "tags": [
+          "Tools"
+        ],
+        "operationId": "removeSet",
+        "summary": "Remove the last logged set of an exercise",
+        "description": "Capability: workout:correct. Only for a workout that is not finished, and only the most recent set of that exercise. Mutation behavior: updates WorkoutLog.exerciseLogs, creates an IdempotencyRecord and MutationLedgerEvent.",
+        "x-steady-capability": "workout:correct",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkoutId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "exerciseId": {
+                    "type": "string"
+                  },
+                  "setNumber": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "idempotencyKey": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "exerciseId",
+                  "setNumber"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenCapability"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/IdempotencyFailure"
+          }
+        }
+      }
+    },
+    "/tools/workouts/{id}/extra-set": {
+      "post": {
+        "tags": [
+          "Tools"
+        ],
+        "operationId": "logExtraSet",
+        "summary": "Log a warm-up or drop set",
+        "description": "Capability: workout:log. Only for a workout that is not finished. Warm-ups and drop sets are stored in the exercise log's extraSets, apart from the working sets, so set numbers and progression only see working sets. A drop set needs at least one working set first. Mutation behavior: updates WorkoutLog.exerciseLogs, creates an IdempotencyRecord and MutationLedgerEvent.",
+        "x-steady-capability": "workout:log",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkoutId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "exerciseId": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "warmup",
+                      "drop"
+                    ]
+                  },
+                  "reps": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "weight": {
+                    "type": "number",
+                    "description": "Boundary display weight. Converted to canonical kg."
+                  },
+                  "weightKg": {
+                    "type": "number",
+                    "description": "Canonical kg input."
+                  },
+                  "unit": {
+                    "$ref": "#/components/schemas/DisplayWeightUnit"
+                  },
+                  "idempotencyKey": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "exerciseId",
+                  "kind",
+                  "reps"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenCapability"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/IdempotencyFailure"
+          }
+        }
+      }
+    },
+    "/tools/workouts/{id}/remove-extra-set": {
+      "post": {
+        "tags": [
+          "Tools"
+        ],
+        "operationId": "removeExtraSet",
+        "summary": "Remove the last warm-up or drop set of an exercise",
+        "description": "Capability: workout:correct. Only for a workout that is not finished; removes the most recent warm-up or drop set of that exercise. Mutation behavior: updates WorkoutLog.exerciseLogs, creates an IdempotencyRecord and MutationLedgerEvent.",
+        "x-steady-capability": "workout:correct",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkoutId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "exerciseId": {
+                    "type": "string"
+                  },
+                  "idempotencyKey": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "exerciseId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenCapability"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/IdempotencyFailure"
+          }
+        }
+      }
+    },
+    "/tools/workouts/{id}/discard": {
+      "post": {
+        "tags": [
+          "Tools"
+        ],
+        "operationId": "discardWorkout",
+        "summary": "Discard an unfinished workout",
+        "description": "Capability: workout:discard. Deletes an owned workout that has not been completed, with its sets. Finished workouts are kept. Mutation behavior: deletes the WorkoutLog, creates an IdempotencyRecord and MutationLedgerEvent.",
+        "x-steady-capability": "workout:discard",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkoutId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenCapability"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/IdempotencyFailure"
+          }
+        }
+      }
+    },
+    "/tools/workouts/{id}/complete": {
+      "post": {
+        "tags": [
+          "Tools"
+        ],
+        "operationId": "completeWorkout",
+        "summary": "Complete a workout",
+        "description": "Capability: workout:complete. Completes an owned workout and preserves history. Mutation behavior: updates WorkoutLog completion fields, creates an IdempotencyRecord and MutationLedgerEvent.",
+        "x-steady-capability": "workout:complete",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkoutId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteWorkoutRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Workout completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompleteWorkoutResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenCapability"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/IdempotencyFailure"
+          }
+        }
+      }
+    },
+    "/tools/plan-changes/propose": {
+      "post": {
+        "tags": [
+          "Tools"
+        ],
+        "operationId": "proposePlanChange",
+        "summary": "Create a pending plan-change proposal",
+        "description": "Capability: plan:propose_change. Creates a stored proposal but does not mutate the plan. Mutation behavior: creates PlanChangeProposal, IdempotencyRecord, and MutationLedgerEvent. Approval requirement: plan changes are not applied until approve is called.",
+        "x-steady-capability": "plan:propose_change",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposePlanChangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Pending proposal created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanChangeProposal"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenCapability"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/IdempotencyFailure"
+          }
+        }
+      }
+    },
+    "/tools/plan-changes/{id}": {
+      "get": {
+        "tags": [
+          "Tools"
+        ],
+        "operationId": "getPlanChangeProposal",
+        "summary": "Read a plan-change proposal",
+        "description": "Capability: plan:read_proposal. Reads an owned proposal and computed stale/expired safety state. Mutation behavior: read-only.",
+        "x-steady-capability": "plan:read_proposal",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProposalId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owned proposal with safety state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanChangeProposalWithSafety"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenCapability"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/tools/plan-changes/{id}/approve": {
+      "post": {
+        "tags": [
+          "Tools"
+        ],
+        "operationId": "approvePlanChange",
+        "summary": "Approve a pending proposal",
+        "description": "Capability: plan:approve_change. Applies an existing owned pending proposal only if it is unexpired and fromVersion matches the plan currentVersion. Mutation behavior: applies supported diff types, increments plan version, creates PlanVersion snapshot, updates proposal approval metadata, creates IdempotencyRecord and MutationLedgerEvent.",
+        "x-steady-capability": "plan:approve_change",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProposalId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovePlanChangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Proposal approved and applied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanChangeProposal"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenCapability"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApprovalOrIdempotencyFailure"
+          }
+        }
+      }
+    },
+    "/tools/plan-changes/{id}/reject": {
+      "post": {
+        "tags": [
+          "Tools"
+        ],
+        "operationId": "rejectPlanChange",
+        "summary": "Reject a pending proposal",
+        "description": "Capability: plan:reject_change. Rejects an existing owned pending proposal without mutating the plan. Mutation behavior: updates proposal rejection metadata, creates IdempotencyRecord and MutationLedgerEvent.",
+        "x-steady-capability": "plan:reject_change",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProposalId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectPlanChangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Proposal rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanChangeProposal"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenCapability"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApprovalOrIdempotencyFailure"
+          }
+        }
+      }
+    },
+    "/tools/plans/{id}/rollback": {
+      "post": {
+        "tags": [
+          "Tools"
+        ],
+        "operationId": "rollbackPlan",
+        "summary": "Rollback a plan to a known version snapshot",
+        "description": "Capability: plan:rollback. Restores an owned plan from an existing PlanVersion snapshot and records a new current version. Mutation behavior: updates Plan, Session, and SessionExercise state, creates PlanVersion snapshot, IdempotencyRecord, and MutationLedgerEvent.",
+        "x-steady-capability": "plan:rollback",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PlanId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RollbackPlanRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Plan rolled back into a new current version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RollbackPlanResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenCapability"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/IdempotencyFailure"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "User-scoped bearer token. Steady derives the user from auth and ignores client-supplied userId."
+      }
+    },
+    "parameters": {
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "Required for mutating operations. Replays the same result for the same user, operation, key, and request body; returns IDEMPOTENCY_CONFLICT if the same key is reused with different input.",
+        "schema": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "WorkoutId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "ProposalId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "PlanId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Missing, invalid, or expired auth.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/StructuredError"
+            },
+            "examples": {
+              "unauthorized": {
+                "value": {
+                  "error": {
+                    "code": "UNAUTHORIZED",
+                    "message": "Missing or invalid bearer token.",
+                    "retryable": false,
+                    "details": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ForbiddenCapability": {
+        "description": "Actor lacks the capability required by this tool route.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/StructuredError"
+            }
+          }
+        }
+      },
+      "ValidationFailed": {
+        "description": "Input failed schema or domain validation.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/StructuredError"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Resource missing or not owned by the authenticated user.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/StructuredError"
+            }
+          }
+        }
+      },
+      "IdempotencyFailure": {
+        "description": "Duplicate in-flight key or idempotency conflict.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/StructuredError"
+            },
+            "examples": {
+              "conflict": {
+                "value": {
+                  "error": {
+                    "code": "IDEMPOTENCY_CONFLICT",
+                    "message": "Idempotency key was reused with different input.",
+                    "retryable": false,
+                    "details": {
+                      "field": "idempotencyKey"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ApprovalOrIdempotencyFailure": {
+        "description": "Approval/rejection safety failure or idempotency failure.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/StructuredError"
+            },
+            "examples": {
+              "stale": {
+                "value": {
+                  "error": {
+                    "code": "STALE_PROPOSAL",
+                    "message": "This proposal is stale because the plan changed after it was created.",
+                    "retryable": false,
+                    "details": {
+                      "proposalId": "proposal_123",
+                      "fromVersion": 3,
+                      "currentVersion": 4
+                    }
+                  }
+                }
+              },
+              "expired": {
+                "value": {
+                  "error": {
+                    "code": "EXPIRED_PROPOSAL",
+                    "message": "This proposal has expired and cannot be approved.",
+                    "retryable": false,
+                    "details": {
+                      "proposalId": "proposal_123"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "StructuredError": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "retryable",
+              "details"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "UNAUTHORIZED",
+                  "FORBIDDEN_CAPABILITY",
+                  "NOT_FOUND",
+                  "VALIDATION_FAILED",
+                  "DUPLICATE_IDEMPOTENCY_KEY",
+                  "IDEMPOTENCY_CONFLICT",
+                  "STALE_PROPOSAL",
+                  "EXPIRED_PROPOSAL",
+                  "UNSAFE_MUTATION_REQUEST"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "retryable": {
+                "type": "boolean"
+              },
+              "details": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      },
+      "RecommendTodayRequest": {
+        "type": "object",
+        "properties": {
+          "timeAvailable": {
+            "type": "number",
+            "minimum": 5,
+            "maximum": 180,
+            "default": 30
+          },
+          "energyLevel": {
+            "$ref": "#/components/schemas/EnergyLevel"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecommendationResponse": {
+        "type": "object",
+        "required": [
+          "type",
+          "estimatedMinutes",
+          "rationale",
+          "mutatesPlan"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "estimatedMinutes": {
+            "type": "number"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "mutatesPlan": {
+            "type": "boolean",
+            "const": false
+          }
+        },
+        "additionalProperties": true
+      },
+      "StartWorkoutRequest": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "energyLevel": {
+            "$ref": "#/components/schemas/EnergyLevel"
+          },
+          "timeAvailable": {
+            "type": "number"
+          },
+          "actor": {
+            "type": "string",
+            "default": "agent"
+          },
+          "channel": {
+            "type": "string",
+            "default": "rest"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Body fallback for Idempotency-Key header."
+          }
+        },
+        "additionalProperties": false
+      },
+      "StartWorkoutResponse": {
+        "type": "object",
+        "required": [
+          "workoutId",
+          "workout",
+          "message"
+        ],
+        "properties": {
+          "workoutId": {
+            "type": "string"
+          },
+          "workout": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "LogSetRequest": {
+        "type": "object",
+        "required": [
+          "exerciseId",
+          "setNumber",
+          "status"
+        ],
+        "properties": {
+          "exerciseId": {
+            "type": "string"
+          },
+          "setNumber": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "status": {
+            "$ref": "#/components/schemas/SetStatus"
+          },
+          "reps": {
+            "type": "number",
+            "minimum": 0
+          },
+          "weight": {
+            "type": "number",
+            "description": "Boundary display weight. Converted to canonical kg."
+          },
+          "weightKg": {
+            "type": "number",
+            "description": "Canonical kg input."
+          },
+          "unit": {
+            "$ref": "#/components/schemas/DisplayWeightUnit"
+          },
+          "actor": {
+            "type": "string",
+            "default": "agent"
+          },
+          "channel": {
+            "type": "string",
+            "default": "rest"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Body fallback for Idempotency-Key header."
+          },
+          "rir": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "Reps in reserve: how many more reps the person could have done. Optional; not allowed on a skipped set."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CorrectSetRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/LogSetRequest"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "correctedBy": {
+                "type": "string"
+              },
+              "correctionSource": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "SetMutationResponse": {
+        "type": "object",
+        "required": [
+          "success",
+          "set"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "set": {
+            "type": "object",
+            "required": [
+              "status",
+              "reps",
+              "weightKg",
+              "loggedAt"
+            ],
+            "properties": {
+              "status": {
+                "$ref": "#/components/schemas/SetStatus"
+              },
+              "reps": {
+                "type": "number"
+              },
+              "weightKg": {
+                "type": "number"
+              },
+              "loggedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "corrections": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "CompleteWorkoutRequest": {
+        "type": "object",
+        "properties": {
+          "feeling": {
+            "$ref": "#/components/schemas/Feeling"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string",
+            "default": "agent"
+          },
+          "channel": {
+            "type": "string",
+            "default": "rest"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Body fallback for Idempotency-Key header."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CompleteWorkoutResponse": {
+        "type": "object",
+        "required": [
+          "success",
+          "message",
+          "duration",
+          "workout"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "duration": {
+            "type": "number"
+          },
+          "workout": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "ProposePlanChangeRequest": {
+        "type": "object",
+        "required": [
+          "planId",
+          "reason"
+        ],
+        "properties": {
+          "planId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "diff": {
+            "type": [
+              "object",
+              "array",
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdByChannel": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "actor": {
+            "type": "string",
+            "default": "agent"
+          },
+          "channel": {
+            "type": "string",
+            "default": "rest"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Body fallback for Idempotency-Key header."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApprovePlanChangeRequest": {
+        "type": "object",
+        "required": [
+          "planId"
+        ],
+        "properties": {
+          "planId": {
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": "string"
+          },
+          "approvalSource": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string",
+            "default": "agent"
+          },
+          "channel": {
+            "type": "string",
+            "default": "rest"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Body fallback for Idempotency-Key header."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RejectPlanChangeRequest": {
+        "type": "object",
+        "required": [
+          "planId"
+        ],
+        "properties": {
+          "planId": {
+            "type": "string"
+          },
+          "rejectedBy": {
+            "type": "string"
+          },
+          "rejectionSource": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string",
+            "default": "agent"
+          },
+          "channel": {
+            "type": "string",
+            "default": "rest"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Body fallback for Idempotency-Key header."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RollbackPlanRequest": {
+        "type": "object",
+        "required": [
+          "toVersion"
+        ],
+        "properties": {
+          "toVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "rolledBackBy": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string",
+            "default": "agent"
+          },
+          "channel": {
+            "type": "string",
+            "default": "rest"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "description": "Body fallback for Idempotency-Key header."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RollbackPlanResponse": {
+        "type": "object",
+        "required": [
+          "success",
+          "message",
+          "restoredFromVersion",
+          "currentVersion"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "restoredFromVersion": {
+            "type": "integer"
+          },
+          "currentVersion": {
+            "type": "integer"
+          }
+        }
+      },
+      "PlanChangeProposal": {
+        "type": "object",
+        "required": [
+          "id",
+          "planId",
+          "userId",
+          "status",
+          "reason",
+          "summary",
+          "diff",
+          "fromVersion",
+          "expiresAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "planId": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED",
+              "EXPIRED"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "diff": {
+            "type": [
+              "object",
+              "array",
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          },
+          "fromVersion": {
+            "type": "integer"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdByChannel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approvedBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approvalSource": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approvedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "rejectedBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rejectionSource": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rejectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": true
+      },
+      "PlanChangeProposalWithSafety": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PlanChangeProposal"
+          },
+          {
+            "type": "object",
+            "required": [
+              "isExpired",
+              "isStale"
+            ],
+            "properties": {
+              "isExpired": {
+                "type": "boolean"
+              },
+              "isStale": {
+                "type": "boolean"
+              },
+              "plan": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "currentVersion": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ToolContextResponse": {
+        "type": "object",
+        "required": [
+          "user",
+          "activePlan",
+          "nextSession",
+          "recentWorkouts",
+          "activeWorkout",
+          "pendingPlanChanges"
+        ],
+        "properties": {
+          "user": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "activePlan": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          },
+          "nextSession": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          },
+          "recentWorkouts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "activeWorkout": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          },
+          "pendingPlanChanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanChangeProposalWithSafety"
+            }
+          }
+        }
+      },
+      "EnergyLevel": {
+        "type": "string",
+        "enum": [
+          "LOW",
+          "NORMAL",
+          "HIGH"
+        ]
+      },
+      "Feeling": {
+        "type": "string",
+        "enum": [
+          "EASY",
+          "RIGHT",
+          "HARD"
+        ]
+      },
+      "SetStatus": {
+        "type": "string",
+        "enum": [
+          "done",
+          "skipped",
+          "adjusted"
+        ]
+      },
+      "DisplayWeightUnit": {
+        "type": "string",
+        "enum": [
+          "LBS",
+          "KG"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "name": "steady",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@9.0.0",
+  "engines": {
+    "node": ">=26.0.0 <27.0.0",
+    "pnpm": ">=9.0.0 <10.0.0"
+  },
+  "scripts": {
+    "build": "pnpm --filter @steady/api db:generate && pnpm --filter @steady/api build",
+    "start": "pnpm --filter @steady/api db:migrate && pnpm --filter @steady/api start",
+    "dev:api": "pnpm --filter @steady/api dev",
+    "dev:mobile": "pnpm --filter @steady/mobile start",
+    "build:api": "pnpm --filter @steady/api build",
+    "db:generate": "pnpm --filter @steady/api db:generate",
+    "db:push": "pnpm --filter @steady/api db:push",
+    "db:studio": "pnpm --filter @steady/api db:studio",
+    "db:seed": "pnpm --filter @steady/api db:seed",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @steady/api test:run && vitest run --root apps/mobile",
+    "bootstrap": "./scripts/bootstrap-tools.sh"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.2",
+    "@typescript-eslint/eslint-plugin": "^8.53.0",
+    "@typescript-eslint/parser": "^8.53.0",
+    "eslint": "^9.39.2",
+    "typescript": "^5.3.0",
+    "typescript-eslint": "^8.53.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "@xmldom/xmldom@<0.8.15": "^0.8.15",
+      "cross-spawn@>=7 <7.1.1": "^7.1.1",
+      "fast-uri@<3.1.9": "^3.1.9",
+      "ajv@>=8 <8.18.0": "^8.18.0",
+      "@hono/node-server@<2.1.3": "^2.1.11"
+    }
+  }
+}
