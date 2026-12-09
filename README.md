@@ -140,7 +140,3 @@ supabase/migrations Storage bucket and policies, sign-up hook
 docs                OpenAPI contract and the demo clip
 scripts             Local toolchain setup
 ```
-
-## License
-
-Copyright 2026 Moha Ngom. All rights reserved. This code is shared for viewing only. See [LICENSE](LICENSE).
