@@ -30,6 +30,20 @@ Steady is a minimal strength-training app for iPhone. You upload the workout pla
 - **Account and privacy.** Sign in with Apple, data export, full account deletion (including Apple token revocation), optional Apple Health sync.
 - **Home page and privacy policy.** The API serves a one-page site to browsers at `/` (other clients get the JSON health check) and the privacy policy at `/privacy`.
 
+## Security
+
+Steady holds workout history, health data and calendar sign-ins, so each one is kept safe.
+
+- **Uploaded files are opened in a locked-down space.** Word and PDF plans are read in a separate worker with a 256 MB memory cap, a 20-second time limit and a cap on how much text comes out, so a bad or booby-trapped file can't take down the server.
+- **Plan photos lose their hidden data.** Every photo of a plan is saved again as a fresh image, which removes hidden details such as where it was taken. Anything that isn't a real image, or is too large, is refused. Photos are deleted once they've been read.
+- **Calendar sign-ins are stored encrypted.** Calendar sign-in keys are locked with AES-256-GCM before they're saved. The key that unlocks them lives only on the server.
+- **The app never writes to the database directly.** Every table has row-level security with no access for the app, so all data goes through the API, which checks the person's Supabase sign-in token first. Progress photos go to a private storage folder that only their owner can open.
+- **The AI key never reaches the phone.** The Claude API key lives only in Supabase's secret store.
+- **Claude only gets the access each person gives it.** Through the Claude connection, each person picks read only, suggest or edit, for the whole account or for one plan. Sign-ins made for Claude work only on that connection, never on the app's own API. A delete takes two steps with the person asked in between, removed plans can be restored for 30 days, and Claude can never delete workout history or the account.
+- **Limits stop abuse.** By default the Claude connection allows 120 requests an hour and 20 plan changes a day per person, and AI imports and coach messages have daily limits per person and overall.
+- **New accounts come only through Sign in with Apple.** A sign-up hook in the database refuses email sign-ups.
+- **No secrets in the code.** Real settings live in .env files that are never committed. The repo holds only examples.
+
 ## Architecture
 
 ```text
@@ -126,3 +140,7 @@ supabase/migrations Storage bucket and policies, sign-up hook
 docs                OpenAPI contract and the demo clip
 scripts             Local toolchain setup
 ```
+
+## License
+
+Copyright 2026 Moha Ngom. All rights reserved. This code is shared for viewing only. See [LICENSE](LICENSE).
